@@ -1,0 +1,17 @@
+
+# Python virtual environment
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# MediaPipe model
+hand_landmarker.task
+
+# Environment secrets
+.env
+
+# VS Code settings
+.vscode/
