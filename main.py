@@ -1,6 +1,7 @@
 
 import cv2
 import mediapipe as mp
+import numpy as np
 import time
 
 from mediapipe.tasks import python
@@ -8,7 +9,7 @@ from mediapipe.tasks.python import vision
 
 
 # ---------------------------------
-# 1. Load the hand tracking model
+# 1. Load MediaPipe hand model
 # ---------------------------------
 
 model_path = "hand_landmarker.task"
@@ -43,7 +44,7 @@ connections = [
 
 
 # ---------------------------------
-# 3. Open the webcam
+# 3. Create drawing canvas
 # ---------------------------------
 
 cap = cv2.VideoCapture(0)
@@ -53,9 +54,25 @@ if not cap.isOpened():
     landmarker.close()
     exit()
 
+# Get webcam dimensions
+width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
+# White canvas
+canvas = np.ones(
+    (height, width, 3),
+    dtype=np.uint8
+) * 255
+
+# Drawing settings
+drawing_color = (255, 0, 0)  # Blue in BGR
+brush_thickness = 8
+
+previous_point = None
+
 
 # ---------------------------------
-# 4. Main camera loop
+# 4. Main loop
 # ---------------------------------
 
 while True:
@@ -66,39 +83,39 @@ while True:
         print("Could not read camera frame!")
         break
 
-    # Mirror the webcam
+    # Mirror webcam
     frame = cv2.flip(frame, 1)
 
     height, width, _ = frame.shape
 
-    # Convert BGR to RGB
+    # Convert frame to RGB
     rgb_frame = cv2.cvtColor(
         frame, cv2.COLOR_BGR2RGB
     )
 
-    # Create MediaPipe image
     mp_image = mp.Image(
         image_format=mp.ImageFormat.SRGB,
         data=rgb_frame
     )
 
-    # Timestamp in milliseconds
     timestamp_ms = int(time.perf_counter() * 1000)
 
-    # Detect hand
     result = landmarker.detect_for_video(
-        mp_image, timestamp_ms
+        mp_image,
+        timestamp_ms
     )
 
     # ---------------------------------
-    # 5. Process detected hand
+    # 5. Detect finger gestures
     # ---------------------------------
+
+    drawing = False
+    selecting = False
 
     if result.hand_landmarks:
 
         for hand in result.hand_landmarks:
 
-            # Convert landmarks to pixel coordinates
             points = []
 
             for landmark in hand:
@@ -108,7 +125,7 @@ while True:
 
                 points.append((x, y))
 
-            # Draw hand skeleton
+            # Draw hand skeleton on webcam
             for start, end in connections:
 
                 cv2.line(
@@ -119,40 +136,146 @@ while True:
                     2
                 )
 
-            # Index fingertip = landmark 8
+            # Index finger raised?
+            index_up = (
+                points[8][1] < points[6][1]
+            )
+
+            # Middle finger raised?
+            middle_up = (
+                points[12][1] < points[10][1]
+            )
+
+            # Index alone = drawing
+            if index_up and not middle_up:
+                drawing = True
+
+            # Index + middle = selection mode
+            elif index_up and middle_up:
+                selecting = True
+
+            # Fingertip coordinates
             x, y = points[8]
 
+            # Show fingertip
             cv2.circle(
                 frame,
                 (x, y),
-                12,
+                10,
                 (0, 0, 255),
                 cv2.FILLED
             )
 
-            cv2.putText(
-                frame,
-                "INDEX FINGER",
-                (x + 15, y - 15),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                (0, 0, 255),
-                2
-            )
+            # ---------------------------------
+            # 6. Draw continuous lines
+            # ---------------------------------
 
-    # Show webcam
-    cv2.imshow(
-        "FingerPaint - Hand Tracking",
-        frame
+            if drawing:
+
+                current_point = (x, y)
+
+                if previous_point is not None:
+
+                    cv2.line(
+                        canvas,
+                        previous_point,
+                        current_point,
+                        drawing_color,
+                        brush_thickness,
+                        cv2.LINE_AA
+                    )
+
+                previous_point = current_point
+
+            else:
+                previous_point = None
+
+    else:
+        previous_point = None
+
+    # ---------------------------------
+    # 7. Show gesture status
+    # ---------------------------------
+
+    if drawing:
+        status = "DRAWING"
+        status_color = (0, 255, 0)
+
+    elif selecting:
+        status = "SELECTION MODE"
+        status_color = (0, 255, 255)
+
+    else:
+        status = "RAISE INDEX FINGER"
+        status_color = (255, 255, 255)
+
+    cv2.putText(
+        frame,
+        status,
+        (20, 40),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.8,
+        status_color,
+        2
     )
 
-    # Press Q to exit
-    if cv2.waitKey(1) & 0xFF == ord("q"):
+    # ---------------------------------
+    # 8. Add canvas instructions
+    # ---------------------------------
+
+    cv2.putText(
+        canvas,
+        "FINGERPAINT CANVAS",
+        (20, 35),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.7,
+        (0, 0, 0),
+        2
+    )
+
+    # Combine webcam and canvas
+    combined = np.hstack((frame, canvas))
+
+    # Resize for laptop screen
+    combined = cv2.resize(
+        combined,
+        (1000, 375)
+    )
+
+    cv2.imshow(
+        "FingerPaint - Virtual Drawing",
+        combined
+    )
+
+    # ---------------------------------
+    # 9. Keyboard controls
+    # ---------------------------------
+
+    key = cv2.waitKey(1) & 0xFF
+
+    # Q = quit
+    if key == ord("q"):
         break
+
+    # C = clear canvas
+    if key == ord("c"):
+
+        canvas[:] = 255
+        previous_point = None
+
+    # S = save drawing
+    if key == ord("s"):
+
+        cv2.imwrite(
+            "my_drawing.png",
+            canvas
+        )
+
+        print("Drawing saved as my_drawing.png")
 
 
 # ---------------------------------
-# 6. Clean up
+# 10. Clean up
 # ---------------------------------
 
 cap.release()
