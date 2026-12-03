@@ -1,62 +1,94 @@
-# FingerPaint 🎨
+# FingerPaint
 
-A virtual air-drawing application that lets you draw using your fingertip in front of your laptop webcam.
+Draw in the air with your hand. FingerPaint uses your webcam, OpenCV and MediaPipe to track hand gestures and turn them into drawing actions.
 
 ## Features
 
-- Real-time hand tracking
-- Index fingertip detection
-- Virtual drawing canvas (in development)
-- Gesture-based drawing controls (planned)
-- Color selection and brush tools (planned)
+- Freehand pen, line, rectangle and circle tools
+- Palm eraser and brush eraser
+- Move and resize your drawing with gestures
+- Undo, redo and clear
+- 7 colors and adjustable brush size
+- Smoothed fingertip tracking
+- Side-by-side or video overlay view
+- Save drawings as PNG files
 
-## Technologies
+## Requirements
 
-- Python
-- OpenCV
-- MediaPipe Tasks
-- NumPy
+- Python 3
+- A webcam
+- `opencv-python`, `mediapipe`, `numpy`
 
 ## Setup
 
-### 1. Clone the repository
-
-```bash
-git clone YOUR_REPOSITORY_URL
-cd FingerPaint
-```
-
-### 2. Create a virtual environment
-
-```bash
-python -m venv venv
-venv\Scripts\activate
-```
-
-### 3. Install dependencies
-
 ```bash
 pip install opencv-python mediapipe numpy
+python fingerpaint.py
 ```
 
-### 4. Download the hand tracking model
+On the first run, the app downloads the hand tracking model (`hand_landmarker.task`) into the same folder as the script. This needs an internet connection.
 
-Download the MediaPipe Hand Landmarker model:
+## Gestures
 
-https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+| Hand shape | Action |
+|---|---|
+| Index finger only, thumb tucked | Draw (Pen) or erase (Eraser) |
+| All five fingers open | Erase with your palm |
+| Thumb and index in an L, others folded | Spread to enlarge the drawing, pinch in to shrink it |
+| Pinch (thumb touches index, other three up), Pen selected | Grab and move the drawing |
+| Pinch, shape selected | Create a line, rectangle or circle |
+| Index and middle fingers | Show the toolbar and select |
+| Index, middle and ring (hold) | Undo |
+| Index and pinky (hold) | Clear the canvas |
+| Fist | Pause |
 
-Save it in the project folder as `hand_landmarker.task`.
+### Drawing a shape
 
-### 5. Run the application
+1. Raise two fingers and hover over **LINE**, **RECT** or **CIRCLE**.
+2. Pinch to set the start point (the center, for a circle).
+3. Move your hand while pinching to size the shape.
+4. Let go to place it.
 
-```bash
-python main.py
-```
+## Keyboard controls
 
-Press `Q` to close the webcam window.
+| Key | Action |
+|---|---|
+| `1` `2` `3` `4` | Pen, line, rectangle, circle |
+| `E` | Eraser |
+| `[` `]` | Decrease or increase brush size |
+| `Z` / `Y` | Undo / redo |
+| `C` | Clear |
+| `S` | Save |
+| `M` | Switch between side-by-side and overlay view |
+| `T` | Keep the toolbar visible |
+| `H` | Show or hide help |
+| `Q` or `Esc` | Quit |
 
-## Project status
+You can also click toolbar buttons with the mouse while the toolbar is visible.
 
-Currently implemented: webcam hand tracking and index fingertip detection.
+## Saved drawings
 
-Next: virtual drawing canvas, gesture controls, color palette and eraser.
+Drawings are saved with a timestamp in the `drawings/` folder next to the script.
+
+## Tips
+
+- Use good, even lighting and keep your whole hand in view.
+- Keep your thumb tucked while drawing, or it may be read as the resize gesture.
+- Make a fist after resizing so the size does not change as you move away.
+- After a pinch, show another gesture (such as a fist) before using the palm eraser.
+
+## Troubleshooting
+
+| Problem | Try |
+|---|---|
+| "Could not open webcam!" | Close other apps using the camera and check camera permissions. To use another camera, change `cv2.VideoCapture(0)` to `cv2.VideoCapture(1)`. |
+| Model download fails | Download `hand_landmarker.task` from the `MODEL_URL` in the script and place it next to `fingerpaint.py`. |
+| Pinch is hard to trigger or release | Adjust `PINCH_ON` and `PINCH_OFF` at the top of the script. |
+| Lines are shaky or lag behind | In `SmoothFilter`, lower `min_cutoff` to reduce shake or raise `beta` to reduce lag. |
+
+## Limitations
+
+- Only one hand is tracked.
+- Parts of a drawing moved or enlarged past the canvas edge are cut off. Use undo to restore them.
+- Repeated resizing blurs lines.
+- Undo keeps the last 30 steps.
