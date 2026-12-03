@@ -1,24 +1,3 @@
-"""FingerPaint: draw in the air with your index finger.
-
-Gestures
-    Index finger only          draw
-    Open hand (five fingers)   erase with your palm
-    Thumb + index (L shape)    spread / close to enlarge or shrink the drawing
-    OK sign (pinch, 3 up)      PEN: grab and move the drawing
-                               shapes: pinch to start, move, let go to place
-    Index + middle             show toolbar, hover to select
-    Three fingers (hold)       undo
-    Index + pinky (hold)       clear
-    Fist                       pause
-
-Keys
-    t  keep toolbar visible
-    q / Esc  quit            s  save              c  clear
-    z  undo                  y  redo              h  help on/off
-    [ / ]    brush size      e  eraser            m  side-by-side / overlay
-    1 pen    2 line          3 rectangle          4 circle
-"""
-
 import math
 import os
 import time
@@ -28,9 +7,8 @@ from datetime import datetime
 import cv2
 import numpy as np
 
-# ==========================================
+
 # 1. SETTINGS
-# ==========================================
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "hand_landmarker.task")
@@ -72,9 +50,7 @@ CONNECTIONS = [
 ]
 
 
-# ==========================================
 # 2. ONE EURO FILTER (jitter removal)
-# ==========================================
 
 class SmoothFilter:
 
@@ -110,10 +86,7 @@ class SmoothFilter:
     def reset(self):
         self.value = self.derivative = self.time = None
 
-
-# ==========================================
 # 3. GESTURE RECOGNITION
-# ==========================================
 
 def finger_up(points, tip, joint):
     """A finger is extended if its tip is farther from the wrist than its
@@ -156,9 +129,7 @@ def classify_gesture(points, pinching=False):
     return "NONE"
 
 
-# ==========================================
 # 4. APPLICATION STATE (no camera code here)
-# ==========================================
 
 class FingerPaint:
 
