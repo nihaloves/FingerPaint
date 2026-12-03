@@ -9,7 +9,7 @@ from mediapipe.tasks.python import vision
 
 
 # ---------------------------------
-# 1. Load MediaPipe hand model
+# 1. Initialize MediaPipe
 # ---------------------------------
 
 model_path = "hand_landmarker.task"
@@ -24,9 +24,7 @@ options = vision.HandLandmarkerOptions(
     num_hands=1
 )
 
-landmarker = vision.HandLandmarker.create_from_options(
-    options
-)
+landmarker = vision.HandLandmarker.create_from_options(options)
 
 
 # ---------------------------------
@@ -44,7 +42,27 @@ connections = [
 
 
 # ---------------------------------
-# 3. Create drawing canvas
+# 3. Color palette
+# ---------------------------------
+
+colors = {
+    "RED": (0, 0, 255),
+    "BLUE": (255, 0, 0),
+    "GREEN": (0, 255, 0),
+    "YELLOW": (0, 255, 255),
+    "PURPLE": (255, 0, 255),
+    "BLACK": (0, 0, 0)
+}
+
+selected_color = "BLUE"
+
+brush_thickness = 8
+
+palette_boxes = []
+
+
+# ---------------------------------
+# 4. Open webcam and canvas
 # ---------------------------------
 
 cap = cv2.VideoCapture(0)
@@ -54,25 +72,44 @@ if not cap.isOpened():
     landmarker.close()
     exit()
 
-# Get webcam dimensions
 width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
 height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-# White canvas
 canvas = np.ones(
     (height, width, 3),
     dtype=np.uint8
 ) * 255
 
-# Drawing settings
-drawing_color = (255, 0, 0)  # Blue in BGR
-brush_thickness = 8
-
 previous_point = None
 
 
 # ---------------------------------
-# 4. Main loop
+# 5. Create color palette
+# ---------------------------------
+
+box_width = 65
+box_height = 55
+gap = 12
+
+total_width = len(colors) * box_width + (len(colors) - 1) * gap
+
+start_x = (width - total_width) // 2
+
+for i, (name, color) in enumerate(colors.items()):
+
+    x1 = start_x + i * (box_width + gap)
+    y1 = 15
+
+    x2 = x1 + box_width
+    y2 = y1 + box_height
+
+    palette_boxes.append(
+        (name, color, x1, y1, x2, y2)
+    )
+
+
+# ---------------------------------
+# 6. Main application loop
 # ---------------------------------
 
 while True:
@@ -80,15 +117,13 @@ while True:
     success, frame = cap.read()
 
     if not success:
-        print("Could not read camera frame!")
+        print("Camera frame unavailable!")
         break
 
-    # Mirror webcam
     frame = cv2.flip(frame, 1)
 
     height, width, _ = frame.shape
 
-    # Convert frame to RGB
     rgb_frame = cv2.cvtColor(
         frame, cv2.COLOR_BGR2RGB
     )
@@ -101,16 +136,44 @@ while True:
     timestamp_ms = int(time.perf_counter() * 1000)
 
     result = landmarker.detect_for_video(
-        mp_image,
-        timestamp_ms
+        mp_image, timestamp_ms
     )
-
-    # ---------------------------------
-    # 5. Detect finger gestures
-    # ---------------------------------
 
     drawing = False
     selecting = False
+
+    # ---------------------------------
+    # 7. Draw color palette on webcam
+    # ---------------------------------
+
+    for name, color, x1, y1, x2, y2 in palette_boxes:
+
+        # Highlight selected color
+        border_color = (
+            (255, 255, 255)
+            if name == selected_color
+            else (150, 150, 150)
+        )
+
+        cv2.rectangle(
+            frame,
+            (x1, y1),
+            (x2, y2),
+            color,
+            cv2.FILLED
+        )
+
+        cv2.rectangle(
+            frame,
+            (x1, y1),
+            (x2, y2),
+            border_color,
+            4 if name == selected_color else 1
+        )
+
+    # ---------------------------------
+    # 8. Hand tracking and gestures
+    # ---------------------------------
 
     if result.hand_landmarks:
 
@@ -125,7 +188,7 @@ while True:
 
                 points.append((x, y))
 
-            # Draw hand skeleton on webcam
+            # Draw hand skeleton
             for start, end in connections:
 
                 cv2.line(
@@ -136,41 +199,42 @@ while True:
                     2
                 )
 
-            # Index finger raised?
-            index_up = (
-                points[8][1] < points[6][1]
-            )
+            # Detect raised fingers
+            index_up = points[8][1] < points[6][1]
+            middle_up = points[12][1] < points[10][1]
 
-            # Middle finger raised?
-            middle_up = (
-                points[12][1] < points[10][1]
-            )
+            # Index + middle = selection
+            if index_up and middle_up:
 
-            # Index alone = drawing
-            if index_up and not middle_up:
-                drawing = True
-
-            # Index + middle = selection mode
-            elif index_up and middle_up:
                 selecting = True
 
-            # Fingertip coordinates
-            x, y = points[8]
+                x, y = points[8]
 
-            # Show fingertip
-            cv2.circle(
-                frame,
-                (x, y),
-                10,
-                (0, 0, 255),
-                cv2.FILLED
-            )
+                # Check whether fingertip touches a color
+                for name, color, x1, y1, x2, y2 in palette_boxes:
 
-            # ---------------------------------
-            # 6. Draw continuous lines
-            # ---------------------------------
+                    if x1 <= x <= x2 and y1 <= y <= y2:
 
-            if drawing:
+                        selected_color = name
+
+                        cv2.putText(
+                            frame,
+                            "COLOR SELECTED: " + name,
+                            (20, height - 25),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            0.7,
+                            color,
+                            2
+                        )
+
+                        break
+
+            # Index alone = drawing
+            elif index_up and not middle_up:
+
+                drawing = True
+
+                x, y = points[8]
 
                 current_point = (x, y)
 
@@ -180,7 +244,7 @@ while True:
                         canvas,
                         previous_point,
                         current_point,
-                        drawing_color,
+                        colors[selected_color],
                         brush_thickness,
                         cv2.LINE_AA
                     )
@@ -188,39 +252,49 @@ while True:
                 previous_point = current_point
 
             else:
+
                 previous_point = None
 
+            # Show fingertip
+            x, y = points[8]
+
+            cv2.circle(
+                frame,
+                (x, y),
+                10,
+                (0, 0, 255),
+                cv2.FILLED
+            )
+
     else:
+
         previous_point = None
 
     # ---------------------------------
-    # 7. Show gesture status
+    # 9. Display status
     # ---------------------------------
 
     if drawing:
-        status = "DRAWING"
-        status_color = (0, 255, 0)
+        status = "DRAWING - " + selected_color
 
     elif selecting:
-        status = "SELECTION MODE"
-        status_color = (0, 255, 255)
+        status = "SELECT A COLOR"
 
     else:
-        status = "RAISE INDEX FINGER"
-        status_color = (255, 255, 255)
+        status = "RAISE INDEX FINGER TO DRAW"
 
     cv2.putText(
         frame,
         status,
-        (20, 40),
+        (20, height - 25),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.8,
-        status_color,
+        0.65,
+        (255, 255, 255),
         2
     )
 
     # ---------------------------------
-    # 8. Add canvas instructions
+    # 10. Canvas title
     # ---------------------------------
 
     cv2.putText(
@@ -233,49 +307,41 @@ while True:
         2
     )
 
-    # Combine webcam and canvas
+    # Combine webcam and drawing canvas
     combined = np.hstack((frame, canvas))
 
-    # Resize for laptop screen
     combined = cv2.resize(
         combined,
         (1000, 375)
     )
 
     cv2.imshow(
-        "FingerPaint - Virtual Drawing",
+        "FingerPaint - Color Selection",
         combined
     )
 
     # ---------------------------------
-    # 9. Keyboard controls
+    # 11. Keyboard controls
     # ---------------------------------
 
     key = cv2.waitKey(1) & 0xFF
 
-    # Q = quit
     if key == ord("q"):
         break
 
-    # C = clear canvas
     if key == ord("c"):
 
         canvas[:] = 255
         previous_point = None
 
-    # S = save drawing
     if key == ord("s"):
 
-        cv2.imwrite(
-            "my_drawing.png",
-            canvas
-        )
-
-        print("Drawing saved as my_drawing.png")
+        cv2.imwrite("my_drawing.png", canvas)
+        print("Drawing saved!")
 
 
 # ---------------------------------
-# 10. Clean up
+# 12. Cleanup
 # ---------------------------------
 
 cap.release()
